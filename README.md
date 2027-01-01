@@ -1,41 +1,47 @@
-# Behavioral AI - Real-Time Theft Detection
+# Behavioral Vision | Retail Object Interaction Analysis
 
-An advanced, real-time computer vision pipeline designed to detect suspicious behavior and potential theft in retail environments. Instead of just identifying objects, this system analyzes human biomechanics, spatial interactions, and temporal patterns to identify the *act* of stealing.
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white) ![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white)
 
-##  Overview
+An experimental computer vision pipeline exploring how body motion, object visibility, spatial relationships and temporal signals can be combined to flag events for review in retail footage.
 
-This project leverages state-of-the-art deep learning models to track individuals, analyze their skeletal posture, and monitor their interactions with high-value items (like phones, laptops, and bags). By combining rule-based heuristics with a custom Long Short-Term Memory (LSTM) network, the pipeline can distinguish between normal shopping behavior and highly suspicious actions (e.g., rapid grabbing, pocketing items, loitering, and fleeing). 
+## Architecture
 
-##  Key Features
+```mermaid
+flowchart TD
+ V[Video frames] --> P[YOLO11 pose]
+ V --> S[YOLO11 segmentation]
+ V --> O[YOLO11 object detection / optional SAHI]
+ P --> F[Skeletal feature extraction]
+ S --> R[Person appearance and association]
+ O --> T[Object state tracking]
+ R --> F
+ T --> F
+ F --> H[Rule-based risk]
+ F --> L[Prototype temporal LSTM]
+ H --> A[Annotated video and review events]
+ L --> A
+```
 
-* **Complex Behavioral Analysis:** Uses pose estimation keypoints to calculate precise metrics like spine lean, wrist speed, elbow extension, and hand-to-pocket distance.
-* **Temporal LSTM Modeling:** Feeds a 20-frame rolling window of extracted skeletal features into a custom PyTorch LSTM (`TheftDetectionLSTM`) to recognize suspicious movement patterns over time.
-* **High-Value Object Tracking:** Monitors specific COCO classes (phones, laptops, bags) and alerts the system if an object disappears immediately after an individual's hands enter its proximity.
-* **Robust Re-Identification (ReID):** Integrates a ResNet18-based appearance extractor and color histograms to maintain track identities even when individuals are occluded or leave the camera frame temporarily (`LostTrackMemory`).
-* **SAHI Integration (Optional):** Supports Sliced Aided Hyper Inference (SAHI) to detect tiny objects (like mobile phones on shelves) in high-resolution video streams.
-* **False-Positive Suppression:** Features an advanced clustering algorithm that handles "depth occlusion"—preventing innocent bystanders standing behind a suspect from being falsely flagged due to overlapping bounding boxes.
-* **Multi-Model Architecture:** Simultaneously runs Ultralytics YOLO11 (Pose, Segmentation, Object) and ByteTrack for flawless multi-object tracking.
+| Component | Implementation |
+|---|---|
+| Perception | YOLO11x detection, pose and segmentation |
+| Identity association | ResNet18 pretrained appearance features, color histograms and lost-track memory |
+| Motion analysis | Joint angles, wrist motion, relative distances, rolling histories |
+| Object interaction | Track visibility and spatial proximity, optional SAHI for small objects |
+| Temporal network | Two-layer LSTM with attention in [model.py](model.py) |
 
-##  System Architecture
+## Run
 
-1. **Detection & Tracking:** YOLO11 extracts bounding boxes, segmentation masks, and 17-point skeletal keypoints. ByteTrack assigns persistent IDs.
-2. **Feature Extraction:** The `SkeletonAnalyzer` computes 17 highly specific spatial features (e.g., `grab_motion_score`, `wrist_moving_toward_body`, `arm_extension`).
-3. **Appearance Embedding:** Batched crops of tracked individuals are passed through a ResNet18 model to generate embeddings for ReID.
-4. **Object Interaction:** The `ObjectTracker` calculates the distance between human wrists and tracked high-value items, flagging when a touch occurs or an object vanishes.
-5. **Risk Scoring Gate:** Extracted features are evaluated by both a heavily calibrated rule-based logic gate and the LSTM classifier.
-6. **Alerting:** If the combined risk score crosses the threshold, the system flags the individual as a `CONFIRMED THIEF` and highlights them on the output feed.
+```bash
+pip install ultralytics opencv-python torch torchvision numpy scipy supervision
+# Optional: pip install sahi
+python -c "from pipeline import TheftDetectionPipeline; TheftDetectionPipeline('test_video.f137.mp4').run()"
+```
 
-##  Tech Stack
+The script's default path is machine-specific; the command above uses an included video. Model weights may download on first use. Press Q to quit.
 
-* **Language:** Python 3.x
-* **Deep Learning Frameworks:** PyTorch, Torchvision
-* **Computer Vision:** OpenCV, Ultralytics (YOLO11)
-* **Tracking & Processing:** Supervision (ByteTrack), SAHI
-* **Data Processing:** NumPy, SciPy
+## Training status and responsible use
 
-##  Performance & Hardware Note
+The YOLO and ResNet models use pretrained weights. The LSTM architecture is present, but the committed pipeline instantiates it without loading a trained checkpoint; its score is not a validated learned theft probability. No calibrated evaluation or runtime FPS benchmark is provided. Neither object disappearance nor body motion establishes theft or intent, and even the application's alert labels require human interpretation. Use only authorized footage and never use this prototype to make automated accusations.
 
-Because this pipeline runs multiple heavy models sequentially (Pose, Segmentation, Object Detection, ResNet18, and LSTM), it is computationally intensive. 
-
-* **For maximum accuracy:** Use the `yolo11x` (Extra Large) weights and enable SAHI.
-* **For real-time performance (25+ FPS):** Switch to `yolo11s` (Small) or `yolo11m` (Medium) weights and set `USE_SAHI_OBJECT_DETECTION = False` in the configuration file. 
+See [pipeline.py](pipeline.py) for the end-to-end implementation and [LICENSE](LICENSE) for the license.
